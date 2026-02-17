@@ -20,8 +20,23 @@ class AIChatResponse(BaseModel):
     """Schema for AI chat response."""
     
     response: str = Field(..., description="AI assistant's response")
-    actions: List[Dict[str, Any]] = Field(default_factory=list, description="Actions performed by AI")
-    function_calls: bool = Field(False, description="Whether AI made function calls")
+    reasoning: Optional[str] = Field(None, description="Agent's reasoning")
+    status: str = Field("success", description="Response status (success or error)")
+    query_type: Optional[str] = Field(None, description="Type of query detected (product, scheduling, etc.)")
+    agent: Optional[str] = Field(None, description="Which agent handled the request")
+    tool_calls: List[Dict[str, Any]] = Field(default_factory=list, description="Tools called by agent")
+    data: Optional[Dict[str, Any]] = Field(None, description="Tool execution results")
+    
+    # Legacy fields for compatibility
+    @property
+    def actions(self) -> List[Dict[str, Any]]:
+        """Legacy field - returns tool_calls for backward compatibility."""
+        return self.tool_calls
+    
+    @property
+    def function_calls(self) -> bool:
+        """Legacy field - returns True if tools were called."""
+        return len(self.tool_calls) > 0
 
 
 class MessageBase(BaseModel):

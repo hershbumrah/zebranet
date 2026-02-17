@@ -92,6 +92,18 @@ export default function RefereeDashboard() {
     }
   };
 
+  const refetchAvailability = async () => {
+    if (!token) return;
+    try {
+      // Small delay to ensure backend has committed changes
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const availabilityData = await refsApi.getAvailability(token);
+      setAvailability(availabilityData);
+    } catch (error) {
+      console.error('Error refetching availability:', error);
+    }
+  };
+
   const handleDeleteAvailability = async (slotId: number) => {
     if (!token) return;
 
@@ -286,7 +298,12 @@ export default function RefereeDashboard() {
 
         {/* AI Assistant */}
         <div className="mt-6">
-          <ChatBox />
+          <ChatBox onToolExecuted={(toolName) => {
+            if (toolName === 'mark_available' || toolName === 'mark_unavailable') {
+              return refetchAvailability();
+            }
+            return Promise.resolve();
+          }} />
         </div>
 
       </div>

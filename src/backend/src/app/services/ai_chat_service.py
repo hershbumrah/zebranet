@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+import re
 
 from openai import OpenAI
 from sqlalchemy import func, or_, and_
@@ -15,12 +16,50 @@ from app.models.rating import Rating
 from app.models.user import User
 from app.schemas.ai import FindRefRequest, FindRefResult
 from app.services.ai_matching_service import find_best_refs_from_nl
+from app.agents import (
+    BaseAgent,
+    RefereeMatchingAgent,
+    LeagueSchedulingAgent,
+    AvailabilityAgent,
+    get_agent_config,
+)
 
 
 def _client() -> OpenAI:
-    """Get OpenAI client."""
-    settings = get_settings()
-    return OpenAI(api_key=settings.OPENAI_API_KEY or None)
+    """Get OpenAI client - configured for LM Studio."""
+    config = get_agent_config()
+    return OpenAI(
+        api_key=config.llm_api_key,
+        base_url=config.llm_base_url,
+    )
+
+
+class ProductAgent(BaseAgent):
+    """General product information and support agent."""
+
+    def __init__(self):
+        """Initialize product agent."""
+        super().__init__(
+            name="ProductAgent",
+            system_prompt="""You are Refium's helpful product assistant. You provide information about:
+- How to use Refium for referee management
+- Features and capabilities of the platform
+- How to get started
+- Best practices for scheduling games and finding referees
+- Account and profile management
+- Technical support for common issues
+
+Be friendly, concise, and helpful. If users ask about specific scheduling or assignments, suggest they use the scheduling features or contact support.""",
+        )
+
+
+def _client() -> OpenAI:
+    """Get OpenAI client - configured for LM Studio."""
+    config = get_agent_config()
+    return OpenAI(
+        api_key=config.llm_api_key,
+        base_url=config.llm_base_url,
+    )
 
 
 class AIChatAssistant:
@@ -180,6 +219,29 @@ Current referee context:
         return tools
 
     @staticmethod
+    def _detect_query_type(message: str) -> str:
+        """Detect the type of query from user message.
+        
+        Returns: 'scheduling', 'referee_matching', 'availability', or 'product'
+        """
+        msg_lower = message.lower()
+        
+        # Referee matching keywords
+        if any(word in msg_lower for word in ["find ref", "search ref", "suggest ref", "who can ref", "need a ref", "available ref"]):
+            return "referee_matching"
+        
+        # Scheduling keywords
+        if any(word in msg_lower for word in ["schedule", "create game", "assign", "booking", "slot", "time slot"]):
+            return "scheduling"
+        
+        # Availability keywords
+        if any(word in msg_lower for word in ["available", "availability", "busy", "my games", "my assignments", "calendar"]):
+            return "availability"
+        
+        # Default to product info
+        return "product"
+
+    @staticmethod
     async def chat(
         db: Session,
         user_id: int,
@@ -188,21 +250,23 @@ Current referee context:
         conversation_history: List[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """
-        Process a chat message and return AI response with potential actions.
+        Process a chat message using AI agents and return response.
+        Supports both product info and role-specific functionality with tool execution.
         
         Args:
             db: Database session
             user_id: Current user ID
-            user_role: User role ('ref' or 'league')
+            user_role: User role ('referee' or 'league')
             message: User's message
             conversation_history: Previous messages in conversation
             
         Returns:
-            Dict with 'response' (text) and optional 'actions' (data from function calls)
+            Dict with 'response' (text), 'reasoning', 'tool_calls', and 'data'
         """
         # Get user context
         user = db.get(User, user_id)
         user_context = {}
+        league_id = None
         
         if user_role == "league":
             league = db.query(League).filter(League.user_id == user_id).first()
@@ -212,7 +276,8 @@ Current referee context:
                     "region": league.primary_region,
                     "level": league.level,
                 }
-        elif user_role == "ref":
+                league_id = league.id
+        elif user_role == "referee":
             ref_profile = db.query(RefereeProfile).filter(RefereeProfile.user_id == user_id).first()
             if ref_profile:
                 user_context = {
@@ -221,53 +286,72 @@ Current referee context:
                     "location": ref_profile.home_location,
                 }
 
-        # Build messages for OpenAI
-        messages = [
-            {"role": "system", "content": AIChatAssistant.get_system_prompt(user_role, user_context)}
-        ]
+        # Detect query type
+        query_type = AIChatAssistant._detect_query_type(message)
         
-        # Add conversation history
-        if conversation_history:
-            messages.extend(conversation_history)
-        
-        # Add current message
-        messages.append({"role": "user", "content": message})
-
-        # Get tools
-        tools = AIChatAssistant.get_available_tools(user_role)
-
-        # Call OpenAI
-        client = _client()
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=messages,
-            tools=tools if tools else None,
-            tool_choice="auto" if tools else None,
-        )
-
-        assistant_message = response.choices[0].message
-        
-        # Handle function calls
-        actions = []
-        if assistant_message.tool_calls:
-            for tool_call in assistant_message.tool_calls:
-                function_name = tool_call.function.name
-                function_args = eval(tool_call.function.arguments)
-                
-                # Execute the function
-                result = await AIChatAssistant._execute_function(
-                    db, user_id, user_role, function_name, function_args
+        # Select agent based on query type and user role
+        agent = None
+        if query_type == "product":
+            # General product questions - no DB context needed
+            agent = ProductAgent()
+        elif query_type == "referee_matching":
+            # Referee finding/matching
+            agent = RefereeMatchingAgent(
+                db=db,
+                user_id=user_id,
+                user_role=user_role,
+            )
+        elif query_type == "scheduling" and user_role == "league":
+            # Game scheduling for league managers
+            agent = LeagueSchedulingAgent(
+                db=db,
+                user_id=user_id,
+                user_role=user_role,
+            )
+        elif query_type == "availability":
+            # Availability management - with DB context for tool execution
+            agent = AvailabilityAgent(
+                db=db,
+                user_id=user_id,
+                user_role=user_role,
+            )
+        else:
+            # Default based on role
+            if user_role == "league":
+                agent = LeagueSchedulingAgent(
+                    db=db,
+                    user_id=user_id,
+                    user_role=user_role,
                 )
-                actions.append({
-                    "function": function_name,
-                    "arguments": function_args,
-                    "result": result,
-                })
+            elif user_role == "referee":
+                agent = AvailabilityAgent(
+                    db=db,
+                    user_id=user_id,
+                    user_role=user_role,
+                )
+            else:
+                agent = ProductAgent()
 
+        # Contextualize the message with user information
+        contextual_message = message
+        if user_context:
+            context_str = ", ".join(f"{k}: {v}" for k, v in user_context.items())
+            contextual_message = f"[User Context: {context_str}]\n{message}"
+
+        # Process through agent
+        agent_response = await agent.process(contextual_message)
+        
         return {
-            "response": assistant_message.content or "I've processed your request.",
-            "actions": actions,
-            "function_calls": bool(assistant_message.tool_calls),
+            "response": agent_response.message,
+            "reasoning": agent_response.reasoning,
+            "status": agent_response.status,
+            "query_type": query_type,
+            "agent": agent.name,
+            "tool_calls": [
+                {"function": tc.tool_name, "arguments": tc.tool_input}
+                for tc in agent_response.tool_calls
+            ],
+            "data": agent_response.data,
         }
 
     @staticmethod

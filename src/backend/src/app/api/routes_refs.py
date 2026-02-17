@@ -163,6 +163,48 @@ def add_availability(
     return {"id": slot.id}
 
 
+@router.get("/me/availability")
+def get_availability(
+    db: Session = Depends(get_db_dep),
+    current_ref: RefereeProfile = Depends(get_current_referee),
+) -> list:
+    """Get referee's availability slots."""
+    slots = db.query(AvailabilitySlot).filter(
+        AvailabilitySlot.referee_id == current_ref.id
+    ).all()
+    return [
+        {
+            "id": s.id,
+            "start_time": s.start_time.isoformat(),
+            "end_time": s.end_time.isoformat(),
+            "is_available": s.is_available,
+            "notes": s.notes,
+        }
+        for s in slots
+    ]
+
+
+@router.delete("/me/availability/{slot_id}")
+def delete_availability(
+    slot_id: int,
+    db: Session = Depends(get_db_dep),
+    current_ref: RefereeProfile = Depends(get_current_referee),
+) -> dict:
+    """Delete a referee's availability slot."""
+    slot = db.query(AvailabilitySlot).filter(
+        AvailabilitySlot.id == slot_id,
+        AvailabilitySlot.referee_id == current_ref.id
+    ).first()
+    
+    if not slot:
+        raise HTTPException(status_code=404, detail="Availability slot not found")
+    
+    db.delete(slot)
+    db.commit()
+    
+    return {"success": True, "message": "Availability slot deleted"}
+
+
 @router.get("/me/assignments", response_model=List[AssignmentResponse])
 def my_assignments(
     db: Session = Depends(get_db_dep),

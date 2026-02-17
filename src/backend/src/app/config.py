@@ -20,6 +20,12 @@ class AppSettings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     OPENAI_API_KEY: str = ""
 
+    # LLM Configuration (LM Studio)
+    LLM_PROVIDER: str
+    LLM_BASE_URL: str
+    LLM_API_KEY: str
+    LLM_MODEL: str
+
     class Config:
         env_file = ".env"
 

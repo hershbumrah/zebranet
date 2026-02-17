@@ -113,9 +113,11 @@ export interface RefNote {
 // Availability Types
 export interface AvailabilitySlot {
   id: number;
-  referee_id: number;
+  referee_id?: number;
   start_time: string;
   end_time: string;
+  is_available?: boolean;
+  notes?: string;
 }
 
 // AI Types
@@ -196,11 +198,21 @@ export interface AIChatRequest {
 
 export interface AIChatResponse {
   response: string;
-  actions: Array<{
+  query_type?: string;
+  agent?: string;
+  reasoning?: string;
+  status?: string;
+  tool_calls?: Array<{
+    function: string;
+    arguments?: Record<string, any>;
+  }>;
+  data?: Record<string, any>;
+  // Legacy properties for backward compatibility
+  actions?: Array<{
     function: string;
     arguments: Record<string, any>;
     result: any;
   }>;
-  function_calls: boolean;
+  function_calls?: boolean;
 }
 

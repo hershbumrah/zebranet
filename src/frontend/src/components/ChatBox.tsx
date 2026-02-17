@@ -12,9 +12,10 @@ import { cn } from '@/lib/utils';
 
 interface ChatBoxProps {
   className?: string;
+  onToolExecuted?: (toolName: string) => Promise<void>;
 }
 
-export default function ChatBox({ className }: ChatBoxProps) {
+export default function ChatBox({ className, onToolExecuted }: ChatBoxProps) {
   const { token, user } = useAuth();
   const { toast } = useToast();
   
@@ -86,11 +87,13 @@ export default function ChatBox({ className }: ChatBoxProps) {
         { role: 'assistant', content: response.response },
       ]);
 
-      // Show action results if any
-      if (response.actions && response.actions.length > 0) {
-        response.actions.forEach(action => {
-          console.log(`AI performed action: ${action.function}`, action.result);
-        });
+      // Call callback if tools were executed
+      if (response.tool_calls && response.tool_calls.length > 0) {
+        for (const toolCall of response.tool_calls) {
+          if (onToolExecuted) {
+            await onToolExecuted(toolCall.function);
+          }
+        }
       }
     } catch (error) {
       toast({

@@ -1,22 +1,27 @@
 """OpenAI client helpers for parsing referee requests."""
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from openai import OpenAI
 
-from app.config import get_settings
+from app.agents import get_agent_config
 
 
 def _client() -> OpenAI:
-    settings = get_settings()
-    return OpenAI(api_key=settings.OPENAI_API_KEY or None)
+    """Get OpenAI client configured for LM Studio."""
+    config = get_agent_config()
+    return OpenAI(
+        api_key=config.llm_api_key,
+        base_url=config.llm_base_url,
+    )
 
 
-def parse_ref_request(user_query: str, league_id: int) -> Dict[str, Any]:
+def parse_ref_request(user_query: str, game_id: Optional[int] = None) -> Dict[str, Any]:
     if not user_query:
         return {}
 
     client = _client()
+    config = get_agent_config()
     system_prompt = (
         "You are an assistant that extracts structured referee assignment constraints. "
         "Return function call arguments only."
@@ -37,6 +42,10 @@ def parse_ref_request(user_query: str, league_id: int) -> Dict[str, Any]:
                             "lon": {"type": "number"},
                         },
                     },
+                    "location_text": {
+                        "type": "string",
+                        "description": "Text description of location (e.g., 'New Brunswick', 'New Jersey')",
+                    },
                     "kickoff": {"type": "string"},
                     "age_group": {"type": "string"},
                     "competition_level": {"type": "string"},
@@ -49,13 +58,13 @@ def parse_ref_request(user_query: str, league_id: int) -> Dict[str, Any]:
     }
 
     response = client.chat.completions.create(
-        model="gpt-4o-mini",
+        model=config.llm_model,
         messages=[
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"League {league_id}: {user_query}"},
+            {"role": "user", "content": user_query},
         ],
         tools=[tool_schema],
-        tool_choice={"type": "function", "function": {"name": "ref_constraints"}},
+        tool_choice="auto",  # LM Studio only supports 'none', 'auto', or 'required'
     )
 
     tool_calls = response.choices[0].message.tool_calls

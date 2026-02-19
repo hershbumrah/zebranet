@@ -91,9 +91,9 @@ export default function RefSearch({ games, onSearch, onRequest }: RefSearchProps
                 <SelectValue placeholder="Select game" />
               </SelectTrigger>
               <SelectContent>
-                {games.map((game) => (
+                {games && games.length > 0 && games.map((game) => (
                   <SelectItem key={game.id} value={String(game.id)}>
-                    {game.age_group} @ {game.location.split(',')[0]}
+                    {game.age_group || 'Unknown age group'} @ {game.location?.split(',')[0] || 'Unknown location'}
                   </SelectItem>
                 ))}
               </SelectContent>

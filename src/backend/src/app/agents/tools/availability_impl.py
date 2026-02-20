@@ -80,9 +80,27 @@ async def mark_available(
         db.add(availability)
         db.commit()
 
+        # Format times in local timezone for display
+        try:
+            import tzlocal
+            local_tz = tzlocal.get_localzone()
+            start_local = start_utc.astimezone(local_tz)
+            end_local = end_utc.astimezone(local_tz)
+            time_format = "%I:%M %p"  # e.g., "01:00 PM"
+            start_time_str = start_local.strftime(time_format)
+            end_time_str = end_local.strftime(time_format)
+            
+            if start.date() == end.date():
+                message = f"Marked available on {start_local.strftime('%A, %B %d')} from {start_time_str} to {end_time_str}"
+            else:
+                message = f"Marked available from {start_local.strftime('%B %d')} at {start_time_str} to {end_local.strftime('%B %d')} at {end_time_str}"
+        except Exception:
+            # Fallback if timezone conversion fails
+            message = f"Marked available from {start.date()} to {end.date()}"
+
         return {
             "success": True,
-            "message": f"Marked available from {start.date()} to {end.date()}",
+            "message": message,
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
         }
@@ -152,9 +170,26 @@ async def mark_unavailable(
         db.add(availability)
         db.commit()
 
+        # Format times in local timezone for display
+        try:
+            import tzlocal
+            local_tz = tzlocal.get_localzone()
+            start_local = start_utc.astimezone(local_tz)
+            end_local = end_utc.astimezone(local_tz)
+            time_format = "%I:%M %p"
+            start_time_str = start_local.strftime(time_format)
+            end_time_str = end_local.strftime(time_format)
+            
+            if start.date() == end.date():
+                message = f"Marked unavailable on {start_local.strftime('%A, %B %d')} from {start_time_str} to {end_time_str}"
+            else:
+                message = f"Marked unavailable from {start_local.strftime('%B %d')} at {start_time_str} to {end_local.strftime('%B %d')} at {end_time_str}"
+        except Exception:
+            message = f"Marked unavailable from {start.date()} to {end.date()}"
+
         return {
             "success": True,
-            "message": f"Marked unavailable from {start.date()} to {end.date()}",
+            "message": message,
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
         }

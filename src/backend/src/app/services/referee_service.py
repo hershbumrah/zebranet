@@ -55,6 +55,7 @@ def search_candidate_refs(db: Session, constraints: Dict[str, object]) -> List[R
     location = constraints.get("location") or {}
     lat = location.get("lat")
     lon = location.get("lon")
+    location_text = constraints.get("location_text")  # e.g., "New Brunswick"
 
     query = db.query(RefereeProfile)
 
@@ -64,16 +65,28 @@ def search_candidate_refs(db: Session, constraints: Dict[str, object]) -> List[R
         ).having(func.avg(Rating.score) >= float(min_rating))
 
     refs = query.all()
+    
+    # If no location constraints, return all matching refs
     if lat is None or lon is None or max_distance_km is None:
+        # But if there's a text location, try to match by home_location
+        if location_text:
+            location_lower = location_text.lower()
+            return [ref for ref in refs if ref.home_location and location_lower in ref.home_location.lower()]
         return refs
 
+    # Location-based filtering with coordinates
     filtered: List[RefereeProfile] = []
     for ref in refs:
-        if ref.latitude is None or ref.longitude is None:
-            continue
-        distance = _haversine_km(lat, lon, ref.latitude, ref.longitude)
-        if distance <= float(max_distance_km):
-            filtered.append(ref)
+        # Include refs with coordinates within distance
+        if ref.latitude is not None and ref.longitude is not None:
+            distance = _haversine_km(lat, lon, ref.latitude, ref.longitude)
+            if distance <= float(max_distance_km):
+                filtered.append(ref)
+        # Also include refs without coordinates but with matching text location
+        elif location_text and ref.home_location:
+            if location_text.lower() in ref.home_location.lower():
+                filtered.append(ref)
+    
     return filtered
 
 

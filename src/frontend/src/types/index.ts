@@ -55,7 +55,7 @@ export type GameStatus = 'open' | 'pending_assignment' | 'assigned' | 'completed
 export interface Game {
   id: number;
   league_id: number;
-  location: string;
+  location?: string;  // Optional since it comes from field_location relationship
   latitude?: number;
   longitude?: number;
   scheduled_start: string;
@@ -64,6 +64,7 @@ export interface Game {
   status: GameStatus;
   center_fee: number;
   ar_fee: number;
+  assignments?: Assignment[];  // Include assignments to check for existing requests
 }
 
 export interface GameWithAssignments extends Game {

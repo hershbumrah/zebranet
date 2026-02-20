@@ -1,7 +1,7 @@
-import { RefereeWithStats } from '@/types';
+import { RefereeWithStats, Game } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Star, MapPin, Award, Trophy } from 'lucide-react';
+import { Star, MapPin, Award, Trophy, Check } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,14 +12,20 @@ import {
 interface RefCardProps {
   referee: RefereeWithStats;
   selectedGame?: number;
+  games?: Game[];
   onRequest: (gameId: number, refereeId: number, role: 'center' | 'ar') => Promise<void>;
 }
 
-export default function RefCard({ referee, selectedGame, onRequest }: RefCardProps) {
+export default function RefCard({ referee, selectedGame, games, onRequest }: RefCardProps) {
   const handleRequest = async (role: 'center' | 'ar') => {
     if (!selectedGame) return;
     await onRequest(selectedGame, referee.id, role);
   };
+
+  // Check if this referee has already been requested for the selected game
+  const game = games?.find(g => g.id === selectedGame);
+  const existingAssignment = game?.assignments?.find(a => a.referee_id === referee.id);
+  const isAlreadyRequested = !!existingAssignment;
 
   return (
     <div className="border rounded-lg p-4 bg-card hover:shadow-md transition-shadow">
@@ -62,19 +68,26 @@ export default function RefCard({ referee, selectedGame, onRequest }: RefCardPro
         </div>
 
         {selectedGame && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm">Request</Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => handleRequest('center')}>
-                As Center Referee
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleRequest('ar')}>
-                As Assistant Referee
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          isAlreadyRequested ? (
+            <Button size="sm" variant="outline" disabled>
+              <Check className="h-4 w-4 mr-2" />
+              {existingAssignment?.role === 'center' ? 'Center' : 'AR'} - {existingAssignment?.status}
+            </Button>
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm">Request</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => handleRequest('center')}>
+                  As Center Referee
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleRequest('ar')}>
+                  As Assistant Referee
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
         )}
       </div>
     </div>

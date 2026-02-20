@@ -25,7 +25,7 @@ export default function AIAssignor({ games, onSearch, onRequest }: AIAssignorPro
 
     setIsSearching(true);
     try {
-      const gameId = selectedGame ? parseInt(selectedGame) : undefined;
+      const gameId = selectedGame && selectedGame !== 'none' ? parseInt(selectedGame) : undefined;
       const searchResult = await onSearch(query, gameId);
       setResult(searchResult);
     } finally {
@@ -65,10 +65,10 @@ export default function AIAssignor({ games, onSearch, onRequest }: AIAssignorPro
               <SelectValue placeholder="Select a game to assign" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">No specific game</SelectItem>
-              {games.map((game) => (
+              <SelectItem value="none">No specific game</SelectItem>
+              {games && games.length > 0 && games.map((game) => (
                 <SelectItem key={game.id} value={String(game.id)}>
-                  {game.age_group} @ {game.location.split(',')[0]}
+                  {game.age_group || 'Unknown age group'} @ {game.location?.split(',')[0] || 'Unknown location'}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -129,7 +129,8 @@ export default function AIAssignor({ games, onSearch, onRequest }: AIAssignorPro
                   <RefCard
                     key={ref.id}
                     referee={ref}
-                    selectedGame={selectedGame ? parseInt(selectedGame) : undefined}
+                    selectedGame={selectedGame && selectedGame !== 'none' ? parseInt(selectedGame) : undefined}
+                    games={games}
                     onRequest={onRequest}
                   />
                 ))}

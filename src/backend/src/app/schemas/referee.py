@@ -58,6 +58,20 @@ class RefereeStatsResponse(BaseModel):
     recent_notes: List[NoteSummary]
 
 
+class RefereeWithStats(BaseModel):
+    """Referee profile with statistics for AI suggestions."""
+    id: int
+    full_name: str
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    home_location: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    certifications: Optional[str] = None
+    games_reffed: int
+    average_rating: Optional[float] = None
+
+
 class AvailabilityCreate(BaseModel):
     start_time: datetime
     end_time: datetime

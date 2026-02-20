@@ -9,9 +9,34 @@ from sqlalchemy.orm import Session
 from app.models.assignment import Assignment
 from app.models.game import Game
 from app.models.league import League
+from app.models.field_location import FieldLocation
 
 
 def create_game(db: Session, league: League, data: dict) -> Game:
+    # If location string provided instead of field_location_id, create/find location
+    if "location" in data and (not data.get("field_location_id")):
+        location_str = data.pop("location")  # Remove location from data
+        
+        # Try to find existing location or create new one
+        field_location = db.query(FieldLocation).filter(
+            FieldLocation.name == location_str,
+            FieldLocation.league_id == league.id
+        ).first()
+        
+        if not field_location:
+            field_location = FieldLocation(
+                league_id=league.id,
+                name=location_str,
+                address=location_str,
+            )
+            db.add(field_location)
+            db.flush()  # Get the ID
+        
+        data["field_location_id"] = field_location.id
+    
+    # Remove location if it's still in data (shouldn't be passed to Game model)
+    data.pop("location", None)
+    
     game = Game(league_id=league.id, **data)
     db.add(game)
     db.commit()
@@ -44,6 +69,21 @@ def update_game(db: Session, game: Game, data: dict) -> Game:
 def request_assignment(
     db: Session, league: League, game: Game, referee_id: int, role: str
 ) -> Assignment:
+    # Check if assignment already exists
+    existing = (
+        db.query(Assignment)
+        .filter(
+            Assignment.game_id == game.id,
+            Assignment.referee_id == referee_id,
+            Assignment.role == role,
+        )
+        .first()
+    )
+    
+    if existing:
+        # Return existing assignment instead of creating duplicate
+        return existing
+    
     assignment = Assignment(game_id=game.id, referee_id=referee_id, role=role, status="requested")
     db.add(assignment)
     db.commit()
